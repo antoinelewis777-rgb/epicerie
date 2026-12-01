@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Épicerie</title>
+<meta name="theme-color" content="#2e7d4f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-512.png">
+<link rel="apple-touch-icon" href="icon-512.png">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; padding: 18px 16px 90px; background: #f6f4ef; color: #222;
+         font-family: -apple-system, system-ui, Roboto, Arial, sans-serif; }
+  h1 { font-size: 26px; margin: 4px 0 14px; }
+  form { display: flex; gap: 8px; margin-bottom: 10px; }
+  input { flex: 1; font-size: 18px; padding: 12px 14px; border: 1px solid #ccc; border-radius: 12px; background: #fff; color: #222; }
+  button { font-size: 24px; width: 54px; border: 0; border-radius: 12px; background: #2e7d4f; color: #fff; }
+  h2 { color: #2e7d4f; font-size: 15px; letter-spacing: .06em; margin: 20px 4px 8px; }
+  .it { background: #fff; border-radius: 14px; padding: 15px 16px; margin: 8px 0; font-size: 18px;
+        display: flex; justify-content: space-between; gap: 12px; align-items: baseline;
+        box-shadow: 0 1px 3px rgba(0,0,0,.08); transition: transform .25s, opacity .25s; }
+  .it .p { color: #777; font-size: 13px; text-align: right; max-width: 45%; }
+  .it.out { transform: translateX(110%); opacity: 0; }
+  .vide { text-align: center; color: #777; font-size: 20px; margin-top: 60px; }
+  #toast { position: fixed; left: 16px; right: 16px; bottom: 18px; background: #222; color: #fff;
+           border-radius: 14px; padding: 14px 16px; font-size: 16px; display: none;
+           justify-content: space-between; align-items: center; gap: 10px; }
+  #toast a { color: #8fe0ae; font-weight: bold; text-decoration: none; white-space: nowrap; }
+  #cle { display: none; margin-top: 40px; }
+  #cle p { font-size: 17px; }
+  .msg { color: #777; text-align: center; margin-top: 40px; }
+</style>
+</head>
+<body>
+<h1>🛒 Épicerie</h1>
+<div id="app">
+  <form id="f"><input id="t" placeholder="Ajouter un item…" autocomplete="off"><button>+</button></form>
+  <div id="liste"><div class="msg">Chargement…</div></div>
+</div>
+<div id="cle">
+  <p>Entre le code de l'épicerie (une seule fois sur cet appareil) :</p>
+  <form id="fk"><input id="k" autocomplete="off" autocapitalize="off"><button>OK</button></form>
+</div>
+<div id="toast"><span id="tm"></span><a href="#" id="undo">Annuler</a></div>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbyu6S2BIndNLR7YF1JZXmQonqhib706ciggVw7FsF5vC-aWsLeiLzqjXKYsw49jU6VJ/exec';
+let K = ''; try { K = localStorage.getItem('epicerie_cle') || ''; } catch (e) {}
+const $ = id => document.getElementById(id);
+let last = null, tmr = null;
+
+async function call(params) {
+  const q = new URLSearchParams(Object.assign({ k: K }, params));
+  const r = await fetch(API + '?' + q.toString());
+  const d = await r.json();
+  if (d && d.err === 'cle') { demanderCle(); throw new Error('cle'); }
+  return d;
+}
+function demanderCle() { $('app').style.display = 'none'; $('cle').style.display = 'block'; $('k').focus(); }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
+
+function rendre(data) {
+  const L = $('liste');
+  const groupes = (data || []).filter(g => g.items && g.items.length);
+  if (!groupes.length) { L.innerHTML = '<div class="vide">Liste vide 🎉</div>'; return; }
+  L.innerHTML = groupes.map(g => '<h2>' + esc(g.store) + '</h2>' + g.items.map(i =>
+    '<div class="it" data-row="' + i.row + '" data-name="' + esc(i.name) + '"><span>' + esc(i.name) +
+    '</span><span class="p">' + esc(i.price || '') + '</span></div>').join('')).join('');
+}
+async function charger() {
+  try { rendre(await call({ api: 'list' })); }
+  catch (e) { if (e.message !== 'cle') $('liste').innerHTML = '<div class="msg">Pas de connexion. Réessaie.</div>'; }
+}
+$('liste').addEventListener('click', async ev => {
+  const it = ev.target.closest('.it'); if (!it) return;
+  it.classList.add('out');
+  last = it.dataset.row;
+  toast('« ' + it.dataset.name + ' » pris ✓');
+  try { const d = await call({ api: 'set', row: last, val: '1' }); setTimeout(() => rendre(d), 250); }
+  catch (e) { it.classList.remove('out'); }
+});
+$('undo').addEventListener('click', async ev => {
+  ev.preventDefault(); $('toast').style.display = 'none';
+  if (!last) return;
+  rendre(await call({ api: 'set', row: last, val: '0' })); last = null;
+});
+function toast(m) {
+  $('tm').textContent = m; $('toast').style.display = 'flex';
+  clearTimeout(tmr); tmr = setTimeout(() => { $('toast').style.display = 'none'; }, 6000);
+}
+$('f').addEventListener('submit', async ev => {
+  ev.preventDefault(); const t = $('t').value.trim(); if (!t) return;
+  $('t').value = '';
+  rendre(await call({ api: 'add', t: t }));
+});
+$('fk').addEventListener('submit', ev => {
+  ev.preventDefault(); K = $('k').value.trim();
+  try { localStorage.setItem('epicerie_cle', K); } catch (e) {}
+  $('cle').style.display = 'none'; $('app').style.display = 'block'; charger();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) charger(); });
+if (K) charger(); else demanderCle();
+</script>
+</body>
+</html>
