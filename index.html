@@ -86,7 +86,7 @@ $('undo').addEventListener('click', async ev => {
 });
 function toast(m) {
   $('tm').textContent = m; $('toast').style.display = 'flex';
-  clearTimeout(tmr); tmr = setTimeout(() => { $('toast').style.display = 'none'; }, 6000);
+  clearTimeout(tmr); tmr = setTimeout(() => { $('toast').style.display = 'none'; }, 7000);
 }
 $('f').addEventListener('submit', async ev => {
   ev.preventDefault(); const t = $('t').value.trim(); if (!t) return;
@@ -99,6 +99,9 @@ $('fk').addEventListener('submit', ev => {
   $('cle').style.display = 'none'; $('app').style.display = 'block'; charger();
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) charger(); });
+setInterval(() => {
+  if (K && !document.hidden && $('toast').style.display !== 'flex' && document.activeElement !== $('t')) charger();
+}, 5000);
 if (K) charger(); else demanderCle();
 </script>
 </body>
